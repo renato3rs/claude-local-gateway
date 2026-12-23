@@ -1,0 +1,8 @@
+# Segredos e estado local do usuário (NUNCA subir para o GitHub)
+config.json
+stats.json
+
+# Binário compilado do instalador (subir como asset na aba Releases do GitHub)
+dist/
+node_modules/
+*.log

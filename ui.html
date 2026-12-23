@@ -1,0 +1,1161 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Claude Local Gateway — Híbrido (Local + APIs Externas)</title>
+  <style>
+    :root {
+      --bg: #05070d;
+      --card: rgba(13, 18, 31, 0.74);
+      --border: rgba(148, 163, 184, 0.13);
+      --border-glow: rgba(34, 211, 238, 0.35);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #fb923c;
+      --accent-2: #8b5cf6;
+      --cyan: #22d3ee;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #fb7185;
+      --input-bg: rgba(7, 10, 18, 0.85);
+    }
+    * { box-sizing: border-box; }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.2); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(34,211,238,0.45); }
+    body {
+      margin: 0;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-variant-numeric: tabular-nums;
+      background:
+        radial-gradient(950px 440px at 8% -8%, rgba(34, 211, 238, 0.13), transparent 60%),
+        radial-gradient(850px 440px at 92% 0%, rgba(139, 92, 246, 0.16), transparent 60%),
+        radial-gradient(700px 360px at 50% 105%, rgba(251, 146, 60, 0.08), transparent 60%),
+        linear-gradient(rgba(255,255,255,0.018) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.018) 1px, transparent 1px),
+        var(--bg);
+      background-size: auto, auto, auto, 38px 38px, 38px 38px, auto;
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px;
+    }
+    .wrap { max-width: 1260px; margin: 0 auto; display: grid; gap: 18px; }
+    header {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+      padding: 14px 18px; border-radius: 16px;
+      background: rgba(13, 18, 31, 0.65);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 12px 32px rgba(0,0,0,0.4);
+      backdrop-filter: blur(16px);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 11px;
+      background: linear-gradient(135deg, var(--cyan), var(--accent-2));
+      display: grid; place-items: center; font-weight: 800; color: #05070d; font-size: 0.98rem;
+      box-shadow: 0 0 22px rgba(34, 211, 238, 0.38);
+    }
+    h1 {
+      margin: 0; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em;
+      background: linear-gradient(90deg, #ffffff, #cbd5e1);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .sub { font-size: 0.78rem; color: var(--muted); }
+    .badge {
+      font-size: 0.76rem; padding: 5px 12px; border-radius: 999px; font-weight: 600;
+      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.7); color: var(--muted);
+    }
+    .badge.ready { color: var(--ok); border-color: rgba(52,211,153,.45); background: rgba(52,211,153,.1); box-shadow: 0 0 14px rgba(52,211,153,.16); }
+    .badge.starting { color: var(--warn); border-color: rgba(251,191,36,.45); background: rgba(251,191,36,.1); }
+    .badge.error { color: var(--err); border-color: rgba(251,113,133,.45); background: rgba(251,113,133,.1); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+    .kpi {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px;
+      backdrop-filter: blur(16px);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.05), 0 8px 24px rgba(0,0,0,0.32);
+      transition: border-color 0.25s ease, transform 0.2s ease;
+    }
+    .kpi:hover { border-color: var(--border-glow); transform: translateY(-1px); }
+    .kpi-label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; display: flex; justify-content: space-between; }
+    .kpi-val { font-size: 1.7rem; font-weight: 700; margin: 6px 0 4px; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 0.78rem; color: var(--muted); }
+    .bar-track { height: 6px; border-radius: 999px; background: rgba(255,255,255,.06); overflow: hidden; margin-top: 10px; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.45s cubic-bezier(.4,0,.2,1); box-shadow: 0 0 10px rgba(34,211,238,0.25); }
+
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 980px) { .charts-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+      backdrop-filter: blur(16px);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.05), 0 10px 28px rgba(0,0,0,0.35);
+    }
+    .card h2 {
+      margin: 0 0 14px; font-size: 0.96rem; font-weight: 600;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .legend { display: flex; gap: 12px; font-size: 0.74rem; color: var(--muted); font-weight: 400; }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 5px; }
+    input, select {
+      width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--input-bg); color: var(--text); font-size: 0.88rem;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(34,211,238,0.14); }
+    input[type="checkbox"] { width: auto; accent-color: var(--cyan); }
+    .row { display: flex; gap: 8px; align-items: center; }
+    button {
+      background: linear-gradient(135deg, #06b6d4, #6366f1);
+      color: #fff; border: none; border-radius: 10px;
+      padding: 9px 15px; font-weight: 600; cursor: pointer; font-size: 0.84rem; white-space: nowrap;
+      box-shadow: 0 4px 16px rgba(6, 182, 212, 0.25);
+      transition: transform 0.15s ease, filter 0.2s ease;
+    }
+    button:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    button.secondary {
+      background: rgba(255,255,255,.05); color: var(--text);
+      border: 1px solid var(--border); box-shadow: none;
+    }
+    button.secondary:hover { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.22); }
+    .hint { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+
+    .slot-row { margin-bottom: 10px; }
+    .slot-head { display: flex; justify-content: space-between; font-size: 0.78rem; margin-bottom: 4px; }
+
+    .prov-item {
+      border: 1px solid var(--border); border-radius: 12px; padding: 13px;
+      background: rgba(7, 10, 18, 0.65); display: grid; gap: 10px;
+    }
+    .prov-grid { display: grid; grid-template-columns: 1fr 1.4fr 1.2fr auto; gap: 10px; align-items: end; }
+    @media (max-width: 900px) { .prov-grid { grid-template-columns: 1fr; } }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    tbody tr:hover { background: rgba(255,255,255,0.025); }
+    .pill { padding: 3px 9px; border-radius: 999px; font-size: 0.71rem; font-weight: 600; }
+    .pill.opus { background: rgba(251,146,60,.16); color: #fdba74; border: 1px solid rgba(251,146,60,.3); }
+    .pill.sonnet { background: rgba(139,92,246,.18); color: #c4b5fd; border: 1px solid rgba(139,92,246,.3); }
+    .pill.haiku { background: rgba(34,211,238,.16); color: #67e8f9; border: 1px solid rgba(34,211,238,.3); }
+    .pill.codex { background: rgba(52,211,153,.16); color: #6ee7b7; border: 1px solid rgba(52,211,153,.3); }
+    .pill.prov-local { background: rgba(148,163,184,.15); color: #e2e8f0; }
+    .pill.prov-nvidia { background: rgba(52,211,153,.16); color: #6ee7b7; }
+    .pill.prov-google { background: rgba(59,130,246,.2); color: #93c5fd; }
+    .pill.prov-zai { background: rgba(251,191,36,.18); color: #fde68a; }
+    .pill.client-claude { background: rgba(251,146,60,.18); color: #fdba74; }
+    .pill.client-codex { background: rgba(52,211,153,.18); color: #6ee7b7; }
+
+    pre {
+      margin: 0; background: rgba(4, 6, 12, 0.9); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; font-size: 0.76rem; color: #cbd5e1; max-height: 200px; overflow: auto;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    svg.chart { width: 100%; height: 215px; display: block; }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px;
+      background: rgba(13, 18, 31, 0.95); color: #fff;
+      padding: 10px 16px; border-radius: 10px;
+      border: 1px solid var(--border-glow);
+      box-shadow: 0 8px 28px rgba(0,0,0,0.5);
+      display: none; z-index: 99;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo">CL</div>
+        <div>
+          <h1>Claude Local Gateway</h1>
+          <div class="sub" id="uptimeLabel">Gateway Híbrido • Local (llama.cpp) + Provedores Externos</div>
+        </div>
+      </div>
+      <div class="row">
+        <span id="activeNowBox" class="row"></span>
+        <span id="statusBadge" class="badge">Carregando...</span>
+        <button class="secondary" onclick="refreshAll(true)">Atualizar</button>
+      </div>
+    </header>
+
+    <section class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label"><span>Tokens Totais</span><span id="kpiReqCount">0 reqs</span></div>
+        <div class="kpi-val" id="kpiTokens">0</div>
+        <div class="kpi-sub" id="kpiTokenSplit">In: 0 • Out: 0 • 0 tok/s</div>
+        <div class="bar-track"><div class="bar-fill" id="barTokens" style="width:0%; background:linear-gradient(90deg,var(--accent),var(--accent-2))"></div></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label"><span>Uso de CPU</span><span id="kpiCores">- núcleos</span></div>
+        <div class="kpi-val" id="kpiCpu">0%</div>
+        <div class="kpi-sub">Processador do host</div>
+        <div class="bar-track"><div class="bar-fill" id="barCpu" style="width:0%; background:var(--cyan)"></div></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label"><span>Memória RAM</span><span id="kpiRamPct">0%</span></div>
+        <div class="kpi-val" id="kpiRam">0 GB</div>
+        <div class="kpi-sub" id="kpiRamTotal">de 0 GB</div>
+        <div class="bar-track"><div class="bar-fill" id="barRam" style="width:0%; background:var(--accent-2)"></div></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label"><span id="kpiGpuName">GPU</span><span id="kpiGpuTemp">- °C</span></div>
+        <div class="kpi-val" id="kpiGpu">0%</div>
+        <div class="kpi-sub" id="kpiVram">VRAM: 0 / 0 GB</div>
+        <div class="bar-track"><div class="bar-fill" id="barVram" style="width:0%; background:var(--ok)"></div></div>
+      </div>
+    </section>
+
+    <section class="charts-grid">
+      <div class="card">
+        <h2>
+          <span>Tokens por Requisição</span>
+          <span class="legend">
+            <span><span class="dot" style="background:var(--accent-2)"></span>Entrada</span>
+            <span><span class="dot" style="background:var(--accent)"></span>Saída</span>
+          </span>
+        </h2>
+        <svg id="tokenChart" class="chart" viewBox="0 0 480 215" preserveAspectRatio="none"></svg>
+        <div class="hint" id="tokenChartFooter">Aguardando requisições...</div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>Hardware em Tempo Real (%)</span>
+          <span class="legend">
+            <span><span class="dot" style="background:var(--cyan)"></span>CPU</span>
+            <span><span class="dot" style="background:var(--accent-2)"></span>RAM</span>
+            <span><span class="dot" style="background:var(--ok)"></span>GPU</span>
+            <span><span class="dot" style="background:var(--warn)"></span>VRAM</span>
+          </span>
+        </h2>
+        <svg id="hwChart" class="chart" viewBox="0 0 480 215" preserveAspectRatio="none"></svg>
+        <div class="hint" id="hwChartFooter">Coletando telemetria a cada 3s...</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span>Distribuição de Uso — Slots, Provedores &amp; Clientes</span></h2>
+      <div class="grid-3" style="gap: 18px; align-items: start;">
+        <div class="prov-item">
+          <div style="font-size:0.8rem; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em;">Por Slot</div>
+          <div id="slotBreakdown"></div>
+        </div>
+        <div class="prov-item">
+          <div style="font-size:0.8rem; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em;">Por Provedor</div>
+          <div style="display:flex; gap:14px; align-items:center;">
+            <svg id="providerDonut" width="108" height="108" viewBox="0 0 108 108" style="flex-shrink:0;"></svg>
+            <div id="providerBreakdown" style="flex:1; min-width:0;"></div>
+          </div>
+        </div>
+        <div class="prov-item">
+          <div style="font-size:0.8rem; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em;">Por Cliente</div>
+          <div id="clientBreakdown"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>
+        <span>Uso Detalhado por Modelo, Contexto &amp; Cotas de API</span>
+        <span class="sub" id="ctxGlobalHint">Contexto local alocado: -</span>
+      </h2>
+      <div id="apiQuotasGrid" class="kpi-grid" style="margin-bottom: 14px;"></div>
+      <div style="overflow:auto; max-height: 280px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Provedor</th>
+              <th>Modelo</th>
+              <th>Usado por</th>
+              <th>Reqs</th>
+              <th>Tokens (In / Out)</th>
+              <th>Vel. Média</th>
+              <th>Último / Máx. Contexto</th>
+              <th>Último uso</th>
+            </tr>
+          </thead>
+          <tbody id="modelUsageBody">
+            <tr><td colspan="8" style="color:var(--muted)">Aguardando uso dos modelos...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>
+        <span>Conexão: Claude Desktop &amp; Codex</span>
+        <div class="row">
+          <button class="secondary" onclick="setCodexEnv()">Salvar LOCAL_GATEWAY_KEY no Windows</button>
+          <button class="secondary" onclick="copyCodexToml()">Copiar config.toml (Codex)</button>
+        </div>
+      </h2>
+      <div class="grid-2">
+        <div class="prov-item">
+          <div style="font-size:0.86rem; font-weight:600; color:#f59e85;">Claude Desktop (Anthropic)</div>
+          <div>
+            <label>URL base do gateway (cole sem /v1)</label>
+            <div class="row">
+              <input id="gatewayUrl" readonly />
+              <button class="secondary" onclick="copyField('gatewayUrl')">Copiar</button>
+            </div>
+          </div>
+          <div>
+            <label>Chave de API (x-api-key ou bearer)</label>
+            <div class="row">
+              <input id="apiKey" readonly />
+              <button class="secondary" onclick="copyField('apiKey')">Copiar</button>
+              <button class="secondary" onclick="regenerateKey()">Gerar nova</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="prov-item">
+          <div style="font-size:0.86rem; font-weight:600; color:#6ee7b7;">Codex Desktop &amp; CLI (OpenAI / Responses)</div>
+          <div class="grid-2">
+            <div>
+              <label>Nome</label>
+              <div class="row">
+                <input id="codexName" value="Local Gateway" readonly />
+                <button class="secondary" onclick="copyField('codexName')">Copiar</button>
+              </div>
+            </div>
+            <div>
+              <label>URL base (com /v1)</label>
+              <div class="row">
+                <input id="codexUrl" readonly />
+                <button class="secondary" onclick="copyField('codexUrl')">Copiar</button>
+              </div>
+            </div>
+          </div>
+          <div>
+            <label>Trecho pronto para <code>~/.codex/config.toml</code> (com token direto)</label>
+            <pre id="codexTomlBox" style="max-height:95px;"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Modelos por Cliente</h2>
+      <div style="display:grid; gap:14px;">
+        <div class="prov-item" style="border-color: rgba(217,119,87,.35);">
+          <div style="font-size:0.86rem; font-weight:700; color:#f59e85;">Claude Desktop (Opus, Sonnet, Haiku)</div>
+          <div class="grid-3">
+            <div>
+              <label><b>Opus</b></label>
+              <select id="slotOpus"></select>
+              <label style="margin-top:8px;">Reserva Opus</label>
+              <select id="fbOpus"></select>
+            </div>
+            <div>
+              <label><b>Sonnet</b></label>
+              <select id="slotSonnet"></select>
+              <label style="margin-top:8px;">Reserva Sonnet</label>
+              <select id="fbSonnet"></select>
+            </div>
+            <div>
+              <label><b>Haiku</b> (teste)</label>
+              <select id="slotHaiku"></select>
+              <label style="margin-top:8px;">Reserva Haiku</label>
+              <select id="fbHaiku"></select>
+            </div>
+          </div>
+        </div>
+
+        <div class="prov-item" style="border-color: rgba(16,185,129,.35);">
+          <div style="font-size:0.86rem; font-weight:700; color:#6ee7b7;">Codex (Desktop &amp; CLI)</div>
+          <div class="grid-2">
+            <div>
+              <label><b>Modelo exclusivo do Codex</b></label>
+              <select id="slotCodex"></select>
+            </div>
+            <div>
+              <label>Reserva Codex</label>
+              <select id="fbCodex"></select>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="grid-3" style="margin-top: 12px;">
+        <div>
+          <label>Pasta dos modelos locais (.gguf)</label>
+          <input id="modelsDir" />
+        </div>
+        <div>
+          <label>Contexto local (-c, 0 = máximo nativo)</label>
+          <input id="ctxSize" type="number" min="0" step="1024" />
+        </div>
+        <div>
+          <label>Camadas GPU (-1 = automático)</label>
+          <input id="gpuLayers" type="number" min="-1" max="98" />
+        </div>
+      </div>
+      <div class="grid-3" style="margin-top: 12px;">
+        <div>
+          <label>Rota rápida p/ Compactação</label>
+          <select id="compactTarget"></select>
+        </div>
+        <div>
+          <label>Limite p/ acionar compactação (tokens)</label>
+          <input id="compactThreshold" type="number" min="10000" step="5000" />
+        </div>
+        <div>
+          <label>Auto-descarregar VRAM (min, 0 = nunca)</label>
+          <input id="idleTimeoutMin" type="number" min="0" max="240" />
+        </div>
+      </div>
+      <div class="row" style="margin-top: 14px; flex-wrap: wrap;">
+        <button onclick="saveConfig()">Salvar configurações</button>
+        <button class="secondary" onclick="preloadSlot('haiku')">Pré-carregar Haiku</button>
+        <button class="secondary" onclick="preloadSlot('sonnet')">Pré-carregar Sonnet</button>
+        <button class="secondary" onclick="preloadSlot('opus')">Pré-carregar Opus</button>
+        <button class="secondary" onclick="stopLlama()">Descarregar VRAM</button>
+      </div>
+      <div class="hint" id="activeModelHint"></div>
+    </section>
+
+    <section class="card">
+      <h2>
+        <span>Provedores Externos (API)</span>
+        <span id="provChips" class="legend"></span>
+      </h2>
+      <div class="prov-grid">
+        <div>
+          <label>Provedor</label>
+          <select id="provSelect" onchange="onProviderSelectChange()"></select>
+        </div>
+        <div>
+          <label id="provKeyLabel">API Key</label>
+          <input id="provKey" type="password" placeholder="Cole a API key aqui" />
+        </div>
+        <div>
+          <label>Base URL (/v1)</label>
+          <input id="provUrl" placeholder="https://..." />
+        </div>
+        <div class="row" style="padding-bottom:1px;">
+          <label class="row" style="margin:0; cursor:pointer; gap:5px;">
+            <input type="checkbox" id="provEnabled" checked /> Ativo
+          </label>
+          <button onclick="saveSelectedProvider()">Salvar &amp; Buscar</button>
+          <button class="secondary" id="provDeleteBtn" style="display:none;" onclick="deleteSelectedProvider()">Remover</button>
+        </div>
+      </div>
+      <div id="customProvFields" class="grid-2" style="margin-top:10px; display:none;">
+        <div><label>ID do novo provedor (ex: groq)</label><input id="customProvId" placeholder="groq" /></div>
+        <div><label>Nome de exibição</label><input id="customProvName" placeholder="Groq" /></div>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2>Requisições Recentes</h2>
+        <div style="overflow:auto; max-height: 240px;">
+          <table>
+            <thead>
+              <tr><th>Hora</th><th>Cliente</th><th>Slot</th><th>Provedor</th><th>Modelo</th><th>In / Out</th><th>Vel.</th><th>Tempo</th></tr>
+            </thead>
+            <tbody id="reqTableBody">
+              <tr><td colspan="8" style="color:var(--muted)">Nenhuma requisição registrada ainda.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Logs do Gateway &amp; llama-server</h2>
+        <pre id="logsBox">Sem logs ainda.</pre>
+      </section>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let initializedInputs = false;
+    let lastCatalogKey = '';
+    let providersRenderedKey = '';
+
+    function fmtNum(n) {
+      return Number(n || 0).toLocaleString('pt-BR');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      setTimeout(() => { el.style.display = 'none'; }, 2800);
+    }
+
+    function copyField(id) {
+      navigator.clipboard.writeText(document.getElementById(id).value);
+      showToast('Copiado!');
+    }
+
+    function copyCodexToml() {
+      navigator.clipboard.writeText(document.getElementById('codexTomlBox').textContent);
+      showToast('config.toml copiado!');
+    }
+
+    async function setCodexEnv() {
+      const res = await fetch('/api/codex/set-env', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) showToast('LOCAL_GATEWAY_KEY salva no Windows! Reinicie o Codex se estiver aberto.');
+      else showToast('Erro: ' + (data.error || 'falha ao salvar variável'));
+    }
+
+    function encodeSlotVal(slotObj) {
+      if (!slotObj) return '';
+      if (typeof slotObj === 'string') return `local:::${slotObj}`;
+      return `${slotObj.provider || 'local'}:::${slotObj.model || ''}`;
+    }
+
+    function decodeSlotVal(val) {
+      const idx = val.indexOf(':::');
+      if (idx === -1) return { provider: 'local', model: val };
+      return { provider: val.slice(0, idx), model: val.slice(idx + 3) };
+    }
+
+    function fillSelect(id, localModels, providers, selectedValue, allowEmpty = false) {
+      const sel = document.getElementById(id);
+      sel.innerHTML = '';
+
+      if (allowEmpty) {
+        const emptyOpt = document.createElement('option');
+        emptyOpt.value = '';
+        emptyOpt.textContent = 'Desativado';
+        if (!selectedValue || selectedValue === 'local:::') emptyOpt.selected = true;
+        sel.appendChild(emptyOpt);
+      }
+
+      const localGroup = document.createElement('optgroup');
+      localGroup.label = 'Local (llama.cpp • E:\\IA MODELOS)';
+      for (const m of localModels) {
+        const opt = document.createElement('option');
+        opt.value = `local:::${m.relativePath}`;
+        opt.textContent = `${m.name} (${m.sizeGB} GB)`;
+        if (opt.value === selectedValue) opt.selected = true;
+        localGroup.appendChild(opt);
+      }
+      sel.appendChild(localGroup);
+
+      for (const p of providers) {
+        if (!p.enabled || !Array.isArray(p.models) || p.models.length === 0) continue;
+        const grp = document.createElement('optgroup');
+        grp.label = `${p.name} (${p.models.length} modelos)`;
+        for (const modelId of p.models) {
+          const opt = document.createElement('option');
+          opt.value = `${p.id}:::${modelId}`;
+          opt.textContent = modelId;
+          if (opt.value === selectedValue) opt.selected = true;
+          grp.appendChild(opt);
+        }
+        sel.appendChild(grp);
+      }
+    }
+
+    let cachedProviders = [];
+    const PRESETS = {
+      nvidia: { name: 'NVIDIA NIM', baseUrl: 'https://integrate.api.nvidia.com/v1' },
+      google: { name: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' },
+      zai: { name: 'Z.ai (GLM)', baseUrl: 'https://api.z.ai/api/paas/v4' },
+      github: { name: 'GitHub Models', baseUrl: 'https://models.github.ai/inference' },
+      groq: { name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1' },
+      openrouter: { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1' },
+      deepseek: { name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1' }
+    };
+
+    function renderProviders(providers) {
+      cachedProviders = providers || [];
+      const key = JSON.stringify(cachedProviders.map(p => ({ id: p.id, enabled: p.enabled, count: p.models?.length || 0, mask: p.apiKeyMasked })));
+      if (key === providersRenderedKey) return;
+      providersRenderedKey = key;
+
+      document.getElementById('provChips').innerHTML = cachedProviders
+        .filter(p => p.enabled)
+        .map(p => `<span class="badge ready">${p.name}: ${(p.models || []).length}</span>`)
+        .join('');
+
+      const sel = document.getElementById('provSelect');
+      const prev = sel.value;
+      sel.innerHTML = '';
+      for (const p of cachedProviders) {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = `${p.name} (${(p.models || []).length} modelos)`;
+        sel.appendChild(opt);
+      }
+      for (const [pid, info] of Object.entries(PRESETS)) {
+        if (!cachedProviders.some(p => p.id === pid)) {
+          const opt = document.createElement('option');
+          opt.value = `preset:${pid}`;
+          opt.textContent = `+ ${info.name}`;
+          sel.appendChild(opt);
+        }
+      }
+      const customOpt = document.createElement('option');
+      customOpt.value = '__custom__';
+      customOpt.textContent = '+ Outro provedor...';
+      sel.appendChild(customOpt);
+
+      if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+      onProviderSelectChange();
+    }
+
+    function onProviderSelectChange() {
+      const val = document.getElementById('provSelect').value;
+      const customBox = document.getElementById('customProvFields');
+      const delBtn = document.getElementById('provDeleteBtn');
+      const keyInput = document.getElementById('provKey');
+      const urlInput = document.getElementById('provUrl');
+      const enCheck = document.getElementById('provEnabled');
+      const keyLabel = document.getElementById('provKeyLabel');
+
+      keyInput.value = '';
+      if (val === '__custom__') {
+        customBox.style.display = 'grid';
+        delBtn.style.display = 'none';
+        urlInput.value = '';
+        enCheck.checked = true;
+        keyLabel.textContent = 'API Key';
+        keyInput.placeholder = 'Cole a API key aqui';
+        return;
+      }
+      customBox.style.display = 'none';
+      if (val.startsWith('preset:')) {
+        const pid = val.slice(7);
+        delBtn.style.display = 'none';
+        urlInput.value = PRESETS[pid].baseUrl;
+        enCheck.checked = true;
+        keyLabel.textContent = `API Key (${PRESETS[pid].name})`;
+        keyInput.placeholder = 'Cole a API key aqui';
+        return;
+      }
+      const p = cachedProviders.find(x => x.id === val);
+      if (!p) return;
+      urlInput.value = p.baseUrl;
+      enCheck.checked = Boolean(p.enabled);
+      delBtn.style.display = 'inline-block';
+      keyLabel.textContent = p.hasKey ? `API Key (salva: ${p.apiKeyMasked})` : 'API Key';
+      keyInput.placeholder = p.hasKey ? 'Deixe vazio para manter a chave atual' : 'Cole a API key aqui';
+    }
+
+    function fmtShort(n) {
+      if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
+      if (n >= 1_000) return (n / 1_000).toFixed(0) + 'K';
+      return String(n);
+    }
+
+    function renderTokenChart(reqs) {
+      const svg = document.getElementById('tokenChart');
+      const items = (reqs || []).slice(0, 18).reverse();
+      if (items.length === 0) {
+        svg.innerHTML = '<text x="240" y="110" text-anchor="middle" fill="#64748b" font-size="12">Envie uma mensagem para visualizar o consumo</text>';
+        return;
+      }
+      const maxTok = Math.max(10, ...items.map(r => r.inputTokens + r.outputTokens));
+      const w = 480, h = 195, left = 40, right = 8;
+      const plotW = w - left - right;
+      const bw = Math.max(8, plotW / items.length - 5);
+
+      let out = `
+        <defs>
+          <linearGradient id="gIn" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#818cf8"/><stop offset="100%" stop-color="#4f46e5"/></linearGradient>
+          <linearGradient id="gOut" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f59e85"/><stop offset="100%" stop-color="#d97757"/></linearGradient>
+        </defs>`;
+
+      for (const frac of [0.25, 0.5, 0.75, 1]) {
+        const y = h - frac * (h - 14);
+        const lbl = fmtShort(Math.round(maxTok * frac));
+        out += `<line x1="${left}" y1="${y}" x2="${w - right}" y2="${y}" stroke="rgba(255,255,255,0.06)"/>`;
+        out += `<text x="${left - 6}" y="${y + 3}" text-anchor="end" fill="#64748b" font-size="9">${lbl}</text>`;
+      }
+      out += `<line x1="${left}" y1="${h}" x2="${w - right}" y2="${h}" stroke="rgba(255,255,255,0.12)"/>`;
+
+      items.forEach((r, i) => {
+        const x = left + i * (plotW / items.length) + 2;
+        const inH = Math.round((r.inputTokens / maxTok) * (h - 14));
+        const outH = Math.round((r.outputTokens / maxTok) * (h - 14));
+        const yOut = h - outH;
+        const yIn = yOut - inH;
+        out += `<g><title>${r.time} • [${r.client || 'claude'}/${r.provider || 'local'}] ${r.slot}: In ${fmtNum(r.inputTokens)} / Out ${fmtNum(r.outputTokens)} (${r.tokPerSec} tok/s)</title>`;
+        if (inH > 0) out += `<rect x="${x}" y="${yIn}" width="${bw}" height="${inH}" rx="3" fill="url(#gIn)"/>`;
+        if (outH > 0) out += `<rect x="${x}" y="${yOut}" width="${bw}" height="${Math.max(2, outH)}" rx="3" fill="url(#gOut)"/>`;
+        out += `</g>`;
+      });
+      svg.innerHTML = out;
+      const last = items[items.length - 1];
+      document.getElementById('tokenChartFooter').textContent =
+        `Última chamada (${last.time}): In ${fmtNum(last.inputTokens)} • Out ${fmtNum(last.outputTokens)} • ${last.tokPerSec} tok/s`;
+    }
+
+    function renderHwChart(hist) {
+      const svg = document.getElementById('hwChart');
+      if (!hist || hist.length < 2) {
+        svg.innerHTML = '<text x="240" y="110" text-anchor="middle" fill="#64748b" font-size="12">Coletando amostras...</text>';
+        return;
+      }
+      const w = 480, h = 195, left = 34, right = 8;
+      const plotW = w - left - right;
+      let grid = `
+        <defs>
+          <linearGradient id="areaGpu" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#22c55e" stop-opacity="0.28"/><stop offset="100%" stop-color="#22c55e" stop-opacity="0.0"/></linearGradient>
+        </defs>`;
+      for (const p of [25, 50, 75, 100]) {
+        const y = h - (p / 100) * (h - 14);
+        grid += `<line x1="${left}" y1="${y}" x2="${w - right}" y2="${y}" stroke="rgba(255,255,255,0.06)"/>`;
+        grid += `<text x="${left - 5}" y="${y + 3}" text-anchor="end" fill="#64748b" font-size="9">${p}%</text>`;
+      }
+      grid += `<line x1="${left}" y1="${h}" x2="${w - right}" y2="${h}" stroke="rgba(255,255,255,0.12)"/>`;
+
+      const coords = (key) => hist.map((pt, i) => {
+        const x = left + (i / (hist.length - 1)) * plotW;
+        const y = h - (Math.min(100, Math.max(0, pt[key] || 0)) / 100) * (h - 14);
+        return [x.toFixed(1), y.toFixed(1)];
+      });
+      const gpuPts = coords('gpu');
+      const gpuArea = `M ${left},${h} L ${gpuPts.map(p => p.join(',')).join(' L ')} L ${(left + plotW).toFixed(1)},${h} Z`;
+      const poly = (pts, color) => `<polyline fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${pts.map(p => p.join(',')).join(' ')}"/>`;
+
+      svg.innerHTML = grid +
+        `<path d="${gpuArea}" fill="url(#areaGpu)"/>` +
+        poly(coords('cpu'), '#06b6d4') +
+        poly(coords('ram'), '#6366f1') +
+        poly(gpuPts, '#22c55e') +
+        poly(coords('vram'), '#f59e0b');
+
+      const cur = hist[hist.length - 1];
+      document.getElementById('hwChartFooter').textContent =
+        `Agora (${cur.t}): CPU ${cur.cpu}% • RAM ${cur.ram}% • GPU ${cur.gpu}% • VRAM ${cur.vram}%`;
+    }
+
+    function renderBreakdowns(bySlot, byProvider, byClient) {
+      const slotEl = document.getElementById('slotBreakdown');
+      const entries = [
+        { key: 'opus', label: 'Opus', color: '#d97757' },
+        { key: 'sonnet', label: 'Sonnet', color: '#6366f1' },
+        { key: 'haiku', label: 'Haiku', color: '#06b6d4' },
+        { key: 'codex', label: 'Codex', color: '#10b981' },
+      ];
+      const sumSlot = Math.max(1, entries.reduce((a, e) => a + (bySlot[e.key]?.inputTokens || 0) + (bySlot[e.key]?.outputTokens || 0), 0));
+      slotEl.innerHTML = entries.map(e => {
+        const s = bySlot[e.key] || { requests: 0, inputTokens: 0, outputTokens: 0 };
+        const tot = s.inputTokens + s.outputTokens;
+        const pct = Math.round((tot / sumSlot) * 100);
+        return `
+          <div class="slot-row">
+            <div class="slot-head"><span><b>${e.label}</b> (${s.requests})</span><span>${fmtShort(tot)} (${pct}%)</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%; background:${e.color}"></div></div>
+          </div>`;
+      }).join('');
+
+      const provEl = document.getElementById('providerBreakdown');
+      const donut = document.getElementById('providerDonut');
+      const provEntries = Object.entries(byProvider || {});
+      const colors = { local: '#94a3b8', nvidia: '#22c55e', google: '#3b82f6', zai: '#f59e0b' };
+      const sumProv = Math.max(1, provEntries.reduce((a, [, v]) => a + (v.inputTokens || 0) + (v.outputTokens || 0), 0));
+
+      if (provEntries.length === 0) {
+        provEl.innerHTML = '<div class="sub">Sem chamadas ainda.</div>';
+        donut.innerHTML = '<circle cx="54" cy="54" r="38" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="14"/>';
+      } else {
+        const R = 38, C = 2 * Math.PI * R;
+        let offset = 0;
+        let arcs = '<circle cx="54" cy="54" r="38" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="14"/>';
+        provEntries.forEach(([k, v]) => {
+          const tot = (v.inputTokens || 0) + (v.outputTokens || 0);
+          const frac = tot / sumProv;
+          const len = frac * C;
+          if (len > 0) {
+            arcs += `<circle cx="54" cy="54" r="${R}" fill="none" stroke="${colors[k] || '#f59e0b'}" stroke-width="14" stroke-dasharray="${len.toFixed(1)} ${(C - len).toFixed(1)}" stroke-dashoffset="${(-offset).toFixed(1)}" transform="rotate(-90 54 54)"/>`;
+            offset += len;
+          }
+        });
+        arcs += `<text x="54" y="51" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700">${fmtShort(sumProv)}</text><text x="54" y="65" text-anchor="middle" fill="#94a3b8" font-size="9">tokens</text>`;
+        donut.innerHTML = arcs;
+
+        provEl.innerHTML = provEntries.map(([k, v]) => {
+          const tot = (v.inputTokens || 0) + (v.outputTokens || 0);
+          const pct = Math.round((tot / sumProv) * 100);
+          return `
+            <div class="slot-row" style="margin-bottom:6px;">
+              <div class="slot-head"><span><span class="dot" style="background:${colors[k] || '#f59e0b'}"></span><b>${k.toUpperCase()}</b> (${v.requests})</span><span>${pct}%</span></div>
+            </div>`;
+        }).join('');
+      }
+
+      const cliEl = document.getElementById('clientBreakdown');
+      const cEntries = [
+        { key: 'claude', label: 'Claude Desktop', color: '#d97757' },
+        { key: 'codex', label: 'Codex (Desktop/CLI)', color: '#10b981' },
+      ];
+      const sumCli = Math.max(1, cEntries.reduce((a, e) => a + (byClient?.[e.key]?.inputTokens || 0) + (byClient?.[e.key]?.outputTokens || 0), 0));
+      cliEl.innerHTML = cEntries.map(e => {
+        const c = byClient?.[e.key] || { requests: 0, inputTokens: 0, outputTokens: 0 };
+        const tot = c.inputTokens + c.outputTokens;
+        const pct = Math.round((tot / sumCli) * 100);
+        return `
+          <div class="slot-row">
+            <div class="slot-head"><span><b>${e.label}</b> (${c.requests} reqs)</span><span>${fmtShort(tot)} (${pct}%)</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%; background:${e.color}"></div></div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderModelAndQuotaDetails(metrics, providers, llamaInfo) {
+      const tk = metrics.tokens || {};
+      const quotas = tk.providerQuotas || {};
+      const r24 = tk.recent24h || {};
+      const byProv = tk.byProvider || {};
+
+      const nCtxText = llamaInfo?.nCtx ? `${fmtNum(llamaInfo.nCtx)} tokens (${llamaInfo.currentModelName})` : 'sob demanda';
+      document.getElementById('ctxGlobalHint').textContent = `Contexto local na VRAM: ${nCtxText}`;
+
+      const grid = document.getElementById('apiQuotasGrid');
+      const activeProvs = (providers || []).filter(p => p.enabled);
+      if (activeProvs.length === 0) {
+        grid.innerHTML = '<div class="sub">Nenhuma API externa ativa no momento.</div>';
+      } else {
+        grid.innerHTML = activeProvs.map(p => {
+          const q = quotas[p.id] || {};
+          const tot = byProv[p.id] || { requests: 0, inputTokens: 0, outputTokens: 0 };
+          const d24 = r24[p.id] || { requests: 0, tokens: 0, errors: 0 };
+          const inCooldown = q.cooldownUntil && q.cooldownUntil > Date.now();
+          const statusHtml = inCooldown
+            ? '<span class="badge error">Cooldown 429</span>'
+            : (q.lastStatus === 429 ? '<span class="badge error">Limite 429</span>' : '<span class="badge ready">Disponível</span>');
+
+          let quotaText = 'Sem header de cota restante retornado pela API';
+          let quotaPct = 100;
+          let barColor = 'var(--ok)';
+          if (q.limitRequests && q.remainingRequests !== null) {
+            quotaPct = Math.round((q.remainingRequests / q.limitRequests) * 100);
+            quotaText = `Restante: ${fmtNum(q.remainingRequests)} / ${fmtNum(q.limitRequests)} reqs`;
+          } else if (q.limitTokens && q.remainingTokens !== null) {
+            quotaPct = Math.round((q.remainingTokens / q.limitTokens) * 100);
+            quotaText = `Restante: ${fmtNum(q.remainingTokens)} / ${fmtNum(q.limitTokens)} tok`;
+          } else if (inCooldown) {
+            quotaPct = 0;
+            barColor = 'var(--err)';
+            quotaText = 'Aguardando liberação automática (60s)';
+          }
+
+          return `
+            <div class="kpi" style="padding:12px;">
+              <div class="kpi-label"><span>${p.name}</span>${statusHtml}</div>
+              <div style="font-size:1.05rem; font-weight:700; margin:6px 0 2px;">${fmtNum((tot.inputTokens || 0) + (tot.outputTokens || 0))} tok total</div>
+              <div class="kpi-sub">24h: ${fmtNum(d24.requests)} reqs • ${fmtNum(d24.tokens)} tok (${d24.errors} erros)</div>
+              <div class="kpi-sub" style="margin-top:4px;">${quotaText}</div>
+              <div class="bar-track"><div class="bar-fill" style="width:${quotaPct}%; background:${barColor}"></div></div>
+            </div>`;
+        }).join('');
+      }
+
+      const mBody = document.getElementById('modelUsageBody');
+      const modelsList = tk.byModel || [];
+      if (modelsList.length === 0) {
+        mBody.innerHTML = '<tr><td colspan="8" style="color:var(--muted)">Aguardando uso dos modelos...</td></tr>';
+      } else {
+        mBody.innerHTML = modelsList.map(m => {
+          const prov = m.provider || 'local';
+          const isCurLocal = prov === 'local' && llamaInfo?.currentModelName === m.model && llamaInfo?.nCtx;
+          const refCtx = isCurLocal ? llamaInfo.nCtx : (m.maxInputTokens || 0);
+          const ctxPct = refCtx > 0 ? Math.min(100, Math.round(((m.lastInputTokens || 0) / refCtx) * 100)) : 0;
+          const ctxLabel = refCtx > 0
+            ? `${fmtNum(m.lastInputTokens || 0)} / ${fmtNum(refCtx)} (${ctxPct}%)`
+            : `${fmtNum(m.lastInputTokens || 0)} tok`;
+          const cl = m.clients || {};
+          const badges = [
+            cl.claude ? `<span class="pill client-claude">claude (${cl.claude})</span>` : '',
+            cl.codex ? `<span class="pill client-codex">codex (${cl.codex})</span>` : '',
+          ].filter(Boolean).join(' ') || '<span class="sub">-</span>';
+          return `
+            <tr>
+              <td><span class="pill prov-${prov}">${prov}</span></td>
+              <td title="${m.model}"><b>${m.model.slice(0, 30)}</b></td>
+              <td>${badges}</td>
+              <td>${fmtNum(m.requests)} ${m.errors ? `<span style="color:var(--err)">(${m.errors} err)</span>` : ''}</td>
+              <td>${fmtNum(m.inputTokens)} / ${fmtNum(m.outputTokens)}</td>
+              <td>${m.avgTokPerSec || 0} t/s</td>
+              <td>
+                <div style="font-size:0.74rem;">${ctxLabel}</div>
+                <div class="bar-track" style="margin-top:4px; height:4px;"><div class="bar-fill" style="width:${ctxPct}%; background:var(--cyan)"></div></div>
+              </td>
+              <td>${m.lastTime || '-'}</td>
+            </tr>`;
+        }).join('');
+      }
+    }
+
+    function updateMetricsUI(metrics, providers, llamaInfo) {
+      if (!metrics) return;
+      const hw = metrics.hardware;
+      const tk = metrics.tokens;
+
+      const totalTok = tk.totalInputTokens + tk.totalOutputTokens;
+      const avgSpeed = tk.recentRequests.length
+        ? (tk.recentRequests.reduce((a, r) => a + (r.tokPerSec || 0), 0) / tk.recentRequests.length).toFixed(1)
+        : '0.0';
+
+      document.getElementById('kpiTokens').textContent = fmtNum(totalTok);
+      document.getElementById('kpiReqCount').textContent = `${fmtNum(tk.totalRequests)} reqs`;
+      document.getElementById('kpiTokenSplit').textContent = `In: ${fmtNum(tk.totalInputTokens)} • Out: ${fmtNum(tk.totalOutputTokens)} • ${avgSpeed} tok/s`;
+      document.getElementById('barTokens').style.width = totalTok > 0 ? '100%' : '0%';
+
+      document.getElementById('kpiCpu').textContent = `${hw.cpuPercent}%`;
+      document.getElementById('kpiCores').textContent = `${hw.cpuCores} núcleos`;
+      document.getElementById('barCpu').style.width = `${hw.cpuPercent}%`;
+
+      document.getElementById('kpiRam').textContent = `${hw.ramUsedGB} GB`;
+      document.getElementById('kpiRamPct').textContent = `${hw.ramPercent}%`;
+      document.getElementById('kpiRamTotal').textContent = `de ${hw.ramTotalGB} GB`;
+      document.getElementById('barRam').style.width = `${hw.ramPercent}%`;
+
+      document.getElementById('kpiGpuName').textContent = hw.gpuName || 'GPU';
+      document.getElementById('kpiGpuTemp').textContent = hw.gpuTempC ? `${hw.gpuTempC} °C` : '-';
+      document.getElementById('kpiGpu').textContent = `${hw.gpuPercent}%`;
+      document.getElementById('kpiVram').textContent = `VRAM: ${hw.vramUsedGB} / ${hw.vramTotalGB} GB (${hw.vramPercent}%)`;
+      document.getElementById('barVram').style.width = `${hw.vramPercent}%`;
+
+      const mins = Math.floor((hw.uptimeSec || 0) / 60);
+      document.getElementById('uptimeLabel').textContent = `Gateway Híbrido • Uptime ${mins}m • Local + Provedores Externos`;
+
+      renderTokenChart(tk.recentRequests);
+      renderHwChart(metrics.hardwareHistory);
+      renderBreakdowns(tk.bySlot || {}, tk.byProvider || {}, tk.byClient || {});
+      renderModelAndQuotaDetails(metrics, providers, llamaInfo);
+
+      const tbody = document.getElementById('reqTableBody');
+      if (tk.recentRequests.length > 0) {
+        tbody.innerHTML = tk.recentRequests.slice(0, 14).map(r => {
+          const prov = r.provider || 'local';
+          const cli = r.client || 'claude';
+          return `
+          <tr>
+            <td>${r.time}</td>
+            <td><span class="pill client-${cli}">${cli}</span></td>
+            <td><span class="pill ${r.slot}">${r.slot}</span></td>
+            <td><span class="pill prov-${prov}">${prov}</span></td>
+            <td title="${r.model}">${r.model.slice(0, 22)}</td>
+            <td>${fmtNum(r.inputTokens)} / ${fmtNum(r.outputTokens)}</td>
+            <td>${r.tokPerSec} t/s</td>
+            <td>${(r.durationMs / 1000).toFixed(1)}s</td>
+          </tr>`;
+        }).join('');
+      }
+    }
+
+    async function refreshAll(forceSyncInputs = false) {
+      const res = await fetch('/api/status');
+      const data = await res.json();
+      document.getElementById('gatewayUrl').value = data.gatewayUrl;
+      document.getElementById('apiKey').value = data.config.apiKey;
+      document.getElementById('codexUrl').value = data.gatewayUrl + '/v1';
+      document.getElementById('codexTomlBox').textContent =
+`[model_providers.local-gateway-key]
+name = "Local Gateway"
+base_url = "${data.gatewayUrl}/v1"
+experimental_bearer_token = "${data.config.apiKey}"
+wire_api = "responses"`;
+
+      const providers = data.config.providers || [];
+      renderProviders(providers);
+
+      const catalogKey = data.models.map(m => m.relativePath).join('|') + '||' +
+        providers.map(p => `${p.id}:${p.enabled}:${(p.models || []).length}`).join('|');
+
+      if (forceSyncInputs || !initializedInputs) {
+        document.getElementById('modelsDir').value = data.config.modelsDir;
+        document.getElementById('ctxSize').value = data.config.ctxSize;
+        document.getElementById('gpuLayers').value = data.config.gpuLayers;
+        document.getElementById('idleTimeoutMin').value = data.config.idleTimeoutMin ?? 15;
+        document.getElementById('compactThreshold').value = data.config.compactThresholdTokens ?? 80000;
+        fillSelect('slotOpus', data.models, providers, encodeSlotVal(data.config.slots.opus));
+        fillSelect('slotSonnet', data.models, providers, encodeSlotVal(data.config.slots.sonnet));
+        fillSelect('slotHaiku', data.models, providers, encodeSlotVal(data.config.slots.haiku));
+        fillSelect('slotCodex', data.models, providers, encodeSlotVal(data.config.slots.codex || data.config.slots.sonnet));
+        fillSelect('fbOpus', data.models, providers, encodeSlotVal(data.config.fallbacks?.opus), true);
+        fillSelect('fbSonnet', data.models, providers, encodeSlotVal(data.config.fallbacks?.sonnet), true);
+        fillSelect('fbHaiku', data.models, providers, encodeSlotVal(data.config.fallbacks?.haiku), true);
+        fillSelect('fbCodex', data.models, providers, encodeSlotVal(data.config.fallbacks?.codex), true);
+        fillSelect('compactTarget', data.models, providers, encodeSlotVal(data.config.compactTarget), true);
+        initializedInputs = true;
+        lastCatalogKey = catalogKey;
+      } else if (catalogKey !== lastCatalogKey) {
+        fillSelect('slotOpus', data.models, providers, document.getElementById('slotOpus').value || encodeSlotVal(data.config.slots.opus));
+        fillSelect('slotSonnet', data.models, providers, document.getElementById('slotSonnet').value || encodeSlotVal(data.config.slots.sonnet));
+        fillSelect('slotHaiku', data.models, providers, document.getElementById('slotHaiku').value || encodeSlotVal(data.config.slots.haiku));
+        fillSelect('slotCodex', data.models, providers, document.getElementById('slotCodex').value || encodeSlotVal(data.config.slots.codex || data.config.slots.sonnet));
+        fillSelect('fbOpus', data.models, providers, document.getElementById('fbOpus').value, true);
+        fillSelect('fbSonnet', data.models, providers, document.getElementById('fbSonnet').value, true);
+        fillSelect('fbHaiku', data.models, providers, document.getElementById('fbHaiku').value, true);
+        fillSelect('fbCodex', data.models, providers, document.getElementById('fbCodex').value, true);
+        fillSelect('compactTarget', data.models, providers, document.getElementById('compactTarget').value, true);
+        lastCatalogKey = catalogKey;
+      }
+
+      const badge = document.getElementById('statusBadge');
+      badge.className = 'badge ' + data.llama.state;
+      const visionTag = data.llama.visionEnabled ? ' • Visão' : '';
+      const mapState = {
+        stopped: 'Local parado (sob demanda)',
+        starting: 'Carregando modelo local...',
+        ready: 'Local pronto: ' + (data.llama.currentModelName || '') + visionTag,
+        error: 'Erro local: ' + (data.llama.lastError || '')
+      };
+      badge.textContent = mapState[data.llama.state] || data.llama.state;
+
+      const activeBox = document.getElementById('activeNowBox');
+      const act = data.activeRequests || [];
+      activeBox.innerHTML = act.map(a => {
+        const secs = Math.max(0, Math.round((Date.now() - a.startedAt) / 1000));
+        return `<span class="pill client-${a.client}" style="border:1px solid rgba(255,255,255,.15); padding:4px 10px;">Em uso (${a.client}): ${a.provider}/${a.model} (${secs}s)</span>`;
+      }).join('');
+
+      const extCount = providers.reduce((a, p) => a + (p.enabled ? (p.models || []).length : 0), 0);
+      document.getElementById('activeModelHint').textContent =
+        `${data.models.length} modelos locais + ${extCount} modelos externos disponíveis. ` +
+        (data.llama.currentModelName ? `Na VRAM agora: ${data.llama.currentModelName}` : 'Nenhum modelo local na VRAM no momento.');
+
+      document.getElementById('logsBox').textContent =
+        data.llama.logs.length ? data.llama.logs.join('\n') : 'Sem logs ainda.';
+
+      updateMetricsUI(data.metrics, providers, data.llama);
+    }
+
+    async function saveConfig() {
+      const decOpt = (id) => {
+        const v = document.getElementById(id).value;
+        return v ? decodeSlotVal(v) : { provider: '', model: '' };
+      };
+      const payload = {
+        modelsDir: document.getElementById('modelsDir').value.trim(),
+        ctxSize: Number(document.getElementById('ctxSize').value) || 0,
+        gpuLayers: Number(document.getElementById('gpuLayers').value),
+        idleTimeoutMin: Number(document.getElementById('idleTimeoutMin').value) || 0,
+        compactThresholdTokens: Number(document.getElementById('compactThreshold').value) || 80000,
+        compactTarget: decOpt('compactTarget'),
+        slots: {
+          opus: decodeSlotVal(document.getElementById('slotOpus').value),
+          sonnet: decodeSlotVal(document.getElementById('slotSonnet').value),
+          haiku: decodeSlotVal(document.getElementById('slotHaiku').value),
+          codex: decodeSlotVal(document.getElementById('slotCodex').value)
+        },
+        fallbacks: {
+          opus: decOpt('fbOpus'),
+          sonnet: decOpt('fbSonnet'),
+          haiku: decOpt('fbHaiku'),
+          codex: decOpt('fbCodex')
+        }
+      };
+      const res = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        showToast('Configuração salva!');
+        refreshAll(true);
+      } else {
+        showToast('Erro ao salvar');
+      }
+    }
+
+    async function saveSelectedProvider() {
+      const selVal = document.getElementById('provSelect').value;
+      const baseUrl = document.getElementById('provUrl').value.trim();
+      const apiKey = document.getElementById('provKey').value.trim();
+      const enabled = document.getElementById('provEnabled').checked;
+
+      let id = selVal;
+      let name;
+      if (selVal === '__custom__') {
+        id = document.getElementById('customProvId').value.trim().toLowerCase();
+        name = document.getElementById('customProvName').value.trim() || id;
+        if (!id || !baseUrl || !apiKey) {
+          showToast('Preencha ID, Base URL e API Key');
+          return;
+        }
+      } else if (selVal.startsWith('preset:')) {
+        id = selVal.slice(7);
+        name = PRESETS[id].name;
+        if (!apiKey) {
+          showToast('Cole a API Key do provedor');
+          return;
+        }
+      }
+
+      await fetch('/api/providers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, name, baseUrl, apiKey, enabled })
+      });
+      showToast(`Buscando modelos de ${id}...`);
+      const res = await fetch('/api/providers/discover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showToast(`${id}: ${data.models.length} modelos carregados!`);
+        providersRenderedKey = '';
+        await refreshAll(false);
+        document.getElementById('provSelect').value = id;
+        onProviderSelectChange();
+      } else {
+        showToast(`Erro ${id}: ${data.error}`);
+      }
+    }
+
+    async function deleteSelectedProvider() {
+      const id = document.getElementById('provSelect').value;
+      await fetch('/api/providers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action: 'delete' })
+      });
+      providersRenderedKey = '';
+      showToast('Provedor removido.');
+      refreshAll(false);
+    }
+
+    async function regenerateKey() {
+      const res = await fetch('/api/key/regenerate', { method: 'POST' });
+      if (res.ok) {
+        showToast('Nova chave gerada!');
+        refreshAll(false);
+      }
+    }
+
+    async function preloadSlot(slot) {
+      await saveConfig();
+      showToast(`Verificando/carregando slot ${slot}...`);
+      const res = await fetch('/api/preload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slot })
+      });
+      const data = await res.json();
+      if (res.ok) showToast(`Pronto (${data.provider}): ${data.model}`);
+      else showToast(`Erro: ${data.error}`);
+      refreshAll(false);
+    }
+
+    async function stopLlama() {
+      await fetch('/api/stop-llama', { method: 'POST' });
+      showToast('Modelo local descarregado.');
+      refreshAll(false);
+    }
+
+    refreshAll(true);
+    setInterval(() => refreshAll(false), 3000);
+  </script>
+</body>
+</html>
